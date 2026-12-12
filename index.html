@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="ca">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#171717"><meta name="description" content="Catàleg privat de la teva col·lecció de vinils."><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml"><title>La meva discoteca</title>
+<style>
+:root{color-scheme:dark;--bg:#111;--panel:#1d1d1d;--line:#383838;--muted:#aaa;--accent:#d7b56d}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:#f4f1e9;font:16px system-ui,-apple-system,sans-serif}
+header{padding:22px 18px 14px;background:#191919;position:sticky;top:0;z-index:2;border-bottom:1px solid var(--line)}
+h1{font-size:23px;margin:0 0 4px}small,.muted{color:var(--muted)}main{max-width:760px;margin:auto;padding:16px}
+button,.btn{border:0;border-radius:12px;padding:12px 15px;background:var(--accent);color:#191919;font-weight:700;font-size:15px}
+button.secondary{background:#333;color:#fff;border:1px solid #555}button.danger{background:#542d2d;color:#fff}
+input,select,textarea{width:100%;padding:12px;border-radius:10px;border:1px solid #505050;background:#242424;color:#fff;font:inherit}
+label{display:block;font-size:13px;color:#ccc;margin:12px 0 6px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}.panel{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:15px;margin-bottom:15px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.actions button{flex:1}
+#coverPreview{width:112px;height:112px;object-fit:cover;border-radius:10px;background:#333}
+.record{display:flex;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}.record img{width:76px;height:76px;object-fit:cover;border-radius:8px;background:#333}.record .info{min-width:0;flex:1}.record strong{display:block}.tag{display:inline-block;background:#343027;color:#e9cf91;padding:3px 8px;border-radius:20px;font-size:12px;margin:5px 3px 0 0}
+.toprow{display:flex;align-items:center;justify-content:space-between;gap:10px}.hidden{display:none!important}.hint{font-size:12px;color:#aaa;line-height:1.45}
+@media(max-width:420px){.grid{grid-template-columns:1fr 1fr}main{padding:12px}}
+</style></head>
+<body>
+<header><h1>La meva discoteca</h1><small>Catàleg privat de vinils · dades desades en aquest telèfon</small></header>
+<main>
+<section class="panel">
+ <div class="toprow"><h2 style="font-size:18px;margin:0">Afegir un disc</h2><img id="coverPreview" alt="Previsualització de portada"></div>
+ <label>Fotografia de la portada</label><input id="photo" type="file" accept="image/*" capture="environment">
+ <div class="hint">La fotografia es desa al dispositiu. La identificació automàtica exacta només amb la portada no està garantida; pots cercar les dades amb artista i títol.</div>
+ <div class="grid">
+  <div><label>Artista / grup *</label><input id="artist" placeholder="Ex. Pink Floyd"></div>
+  <div><label>Àlbum *</label><input id="album" placeholder="Ex. The Dark Side of the Moon"></div>
+ </div>
+ <div class="actions"><button id="lookup">Cercar informació musical</button><button class="secondary" id="clear">Netejar</button></div>
+ <p id="lookupStatus" class="hint" aria-live="polite"></p>
+ <div class="grid">
+  <div><label>Any original</label><input id="year" inputmode="numeric" placeholder="1973"></div>
+  <div><label>Gènere</label><input id="genre" placeholder="Rock"></div>
+  <div><label>Subgènere</label><input id="subgenre" placeholder="Rock progressiu"></div>
+  <div><label>Discogràfica</label><input id="label" placeholder="Harvest"></div>
+  <div><label>País d'edició</label><input id="country" placeholder="Regne Unit"></div>
+  <div><label>Format</label><select id="format"><option>LP</option><option>EP</option><option>Single</option><option>Maxi-single</option><option>Box set</option><option>Altres</option></select></div>
+ </div>
+ <label>Notes / referència / any de la teva edició</label><textarea id="notes" rows="2" placeholder="Número de catàleg, matriu, estat..."></textarea>
+ <button id="save" style="width:100%;margin-top:14px">Desar al meu catàleg</button>
+ <p class="hint">* Les dades són editables. La cerca en línia consulta l'API pública d'iTunes; pot retornar dades incompletes o una altra edició.</p>
+</section>
+<section class="panel">
+ <div class="toprow"><div><h2 style="font-size:18px;margin:0">La col·lecció</h2><small id="count">0 discos</small></div><button class="secondary" id="export">Exportar CSV</button></div>
+ <div class="grid" style="margin-top:12px">
+  <input id="filter" placeholder="Cercar artista o àlbum">
+  <select id="sort"><option value="artist">Ordre: artista</option><option value="year">Ordre: any</option><option value="genre">Ordre: gènere</option><option value="album">Ordre: àlbum</option></select>
+ </div>
+ <div id="list" style="margin-top:8px"></div>
+</section>
+<p class="hint">Privacitat: el catàleg i les imatges es guarden localment al navegador d'aquest dispositiu. No hi ha compte ni servidor propi. Si esborres les dades del navegador, pots perdre la col·lecció: exporta sovint el CSV i conserva les fotografies originals.</p>
+</main>
+<script>
+const DB='discotecaVinilsDB', STORE='records'; let db, photoData=null, editingId=null;
+const $=id=>document.getElementById(id);
+function openDB(){return new Promise((resolve,reject)=>{let r=indexedDB.open(DB,1);r.onupgradeneeded=()=>r.result.createObjectStore(STORE,{keyPath:'id',autoIncrement:true});r.onsuccess=()=>{db=r.result;resolve()};r.onerror=()=>reject(r.error)})}
+function all(){return new Promise((res,rej)=>{let r=db.transaction(STORE).objectStore(STORE).getAll();r.onsuccess=()=>res(r.result);r.onerror=()=>rej(r.error)})}
+function put(v){return new Promise((res,rej)=>{let t=db.transaction(STORE,'readwrite'),s=t.objectStore(STORE);v.id? s.put(v):s.add(v);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+function del(id){return new Promise((res,rej)=>{let t=db.transaction(STORE,'readwrite');t.objectStore(STORE).delete(id);t.oncomplete=res;t.onerror=()=>rej(t.error)})}
+function imageURL(data){return data||''}
+$('photo').addEventListener('change',e=>{let f=e.target.files[0];if(!f)return;let r=new FileReader();r.onload=()=>{photoData=r.result;$('coverPreview').src=photoData};r.readAsDataURL(f)});
+$('lookup').onclick=async()=>{let a=$('artist').value.trim(),b=$('album').value.trim();if(!a&&!b){$('lookupStatus').textContent='Escriu almenys l’artista o el títol.';return}
+ $('lookupStatus').textContent='Cercant...';
+ try{let term=encodeURIComponent((a+' '+b).trim()),url='https://itunes.apple.com/search?term='+term+'&entity=album&limit=8&country=ES';
+ let data=await (await fetch(url)).json();if(!data.results?.length){$('lookupStatus').textContent='No s’han trobat coincidències. Introdueix les dades manualment.';return}
+ let hit=data.results.find(x=>(!a||x.artistName.toLowerCase().includes(a.toLowerCase()))&&(!b||x.collectionName.toLowerCase().includes(b.toLowerCase())))||data.results[0];
+ $('artist').value=hit.artistName||a;$('album').value=hit.collectionName||b;$('year').value=(hit.releaseDate||'').slice(0,4);$('genre').value=hit.primaryGenreName||'';
+ if(!photoData&&hit.artworkUrl100){$('coverPreview').src=hit.artworkUrl100.replace('100x100','600x600')}
+ $('lookupStatus').textContent='Coincidència trobada. Revisa artista, títol, any i gènere: les dades poden correspondre a una edició diferent.';
+ }catch(e){$('lookupStatus').textContent='No s’ha pogut connectar. Comprova la connexió i prova-ho més tard.'}}
+$('save').onclick=async()=>{let artist=$('artist').value.trim(),album=$('album').value.trim();if(!artist||!album){alert('Cal indicar artista i àlbum.');return}
+ let rec={artist,album,year:$('year').value.trim(),genre:$('genre').value.trim(),subgenre:$('subgenre').value.trim(),label:$('label').value.trim(),country:$('country').value.trim(),format:$('format').value,notes:$('notes').value.trim(),photo:photoData};
+ if(editingId)rec.id=editingId;await put(rec);resetForm();await render()};
+function resetForm(){['artist','album','year','genre','subgenre','label','country','notes'].forEach(x=>$(x).value='');$('format').value='LP';$('photo').value='';$('coverPreview').removeAttribute('src');photoData=null;editingId=null;$('save').textContent='Desar al meu catàleg';$('lookupStatus').textContent=''}
+$('clear').onclick=resetForm;
+async function render(){let records=await all(),q=$('filter').value.toLowerCase(),sort=$('sort').value;records=records.filter(r=>(r.artist+' '+r.album+' '+r.genre).toLowerCase().includes(q));
+ records.sort((a,b)=>String(a[sort]||'').localeCompare(String(b[sort]||''),'ca',{numeric:true,sensitivity:'base'}));$('count').textContent=records.length+' discos';
+ $('list').innerHTML='';if(!records.length){$('list').innerHTML='<p class="muted">Encara no hi ha discos. Afegeix-ne el primer.</p>';return}
+ for(let r of records){let div=document.createElement('div');div.className='record';let img=document.createElement('img');if(r.photo)img.src=r.photo;else img.alt='Sense portada';
+ let info=document.createElement('div');info.className='info';let title=document.createElement('strong');title.textContent=r.artist+' — '+r.album;let meta=document.createElement('div');meta.className='muted';meta.textContent=[r.year,r.label,r.country].filter(Boolean).join(' · ');let tags=document.createElement('div');[r.genre,r.subgenre].filter(Boolean).forEach(t=>{let s=document.createElement('span');s.className='tag';s.textContent=t;tags.append(s)});let actions=document.createElement('div');actions.className='actions';let edit=document.createElement('button');edit.className='secondary';edit.textContent='Editar';edit.onclick=()=>editRecord(r);let remove=document.createElement('button');remove.className='danger';remove.textContent='Eliminar';remove.onclick=async()=>{if(confirm('Eliminar '+r.artist+' — '+r.album+'?')){await del(r.id);render()}};actions.append(edit,remove);info.append(title,meta,tags,actions);div.append(img,info);$('list').append(div)}
+}
+async function editRecord(r){editingId=r.id;['artist','album','year','genre','subgenre','label','country','format','notes'].forEach(k=>$(k).value=r[k]||'');photoData=r.photo||null;if(photoData)$('coverPreview').src=photoData;$('save').textContent='Guardar canvis';window.scrollTo({top:0,behavior:'smooth'})}
+$('filter').oninput=render;$('sort').onchange=render;
+$('export').onclick=async()=>{let rs=await all(),cols=['artist','album','year','genre','subgenre','label','country','format','notes'];let csv=[cols.join(';'),...rs.map(r=>cols.map(k=>'"'+String(r[k]||'').replace(/"/g,'""')+'"').join(';'))].join('\n');let blob=new Blob(['\ufeff'+csv],{type:'text/csv;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='la-meva-discoteca.csv';a.click();URL.revokeObjectURL(a.href)};
+openDB().then(render).catch(()=>alert('No s’ha pogut iniciar la base de dades local del navegador.'));
+</script><script>
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(() => {}));
+}
+</script>
+</body></html>
